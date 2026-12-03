@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-03
+
 ### Added
 
 - Loewe TV device, driven locally: power (Wake-on-LAN to switch on), volume, mute and channel keys, state read by polling.
@@ -24,4 +26,5 @@ the notes of the version's GitHub Release.
 
 - The demonstration devices, weather driver and their manifest entries, tests and documentation.
 
-[Unreleased]: https://github.com/gboulvin/gladys-loewe/commits/main
+[Unreleased]: https://github.com/gboulvin/gladys-loewe/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gboulvin/gladys-loewe/releases/tag/v1.1.0
