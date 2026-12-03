@@ -1,25 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_FEATURE_TYPES,
-  DEVICE_POLL_FREQUENCIES,
-  DEVICE_TRANSPORTS,
-} from '@gladysassistant/integration-sdk';
+import { DEVICE_POLL_FREQUENCIES } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 import {
   DEVICE_BLUEPRINTS,
   buildDiscoveredDevices,
-  buildTransportEntries,
   createPoller,
   findBlueprintByDevice,
-  identifyDevice,
 } from '../src/devices/index.js';
-import { simulateLanSession } from '../src/devices/plug.js';
+import { resetState, television } from '../src/devices/television.js';
 import { normalizeConfig } from '../src/config.js';
 
 const gladys = createFakeGladys();
-const config = normalizeConfig();
+const config = normalizeConfig({ host: '192.168.1.50', mac: 'AA:BB:CC:DD:EE:FF' });
 
 test('every blueprint exposes the required shape', () => {
   for (const bp of DEVICE_BLUEPRINTS) {
@@ -93,180 +86,171 @@ test('Gladys polls exactly the devices that implement onPoll', () => {
   }
 });
 
-test('the poller reads a device at the refresh interval of the config', async (t) => {
+// A fake TV: `answering` decides whether the SOAP service replies.
+function fakeTv(t, answering = { value: true }) {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push({ url, action: init.headers.SOAPAction, body: init.body });
+    if (!answering.value) {
+      throw new Error('connect ECONNREFUSED');
+    }
+    return { ok: true, status: 200 };
+  });
+  return calls;
+}
+
+const powerFeature = (g) => ({ external_id: g.externalIds('television', 'tv-1').feature('power') });
+
+test('the poller reads the TV at the refresh interval of the config', async (t) => {
   t.mock.timers.enable({ apis: ['Date'] });
+  fakeTv(t);
   const fresh = createFakeGladys();
   const pollDevice = createPoller();
-  const plug = {
-    external_id: DEVICE_BLUEPRINTS.find((bp) => bp.key === 'plug').deviceExternalId(fresh),
-  };
-  const everyFiveMinutes = normalizeConfig({ poll_frequency: 300 });
+  const tv = { external_id: television.deviceExternalId(fresh) };
+  const everyFiveMinutes = normalizeConfig({ host: 'tv.local', poll_frequency: 300 });
 
-  assert.equal(await pollDevice(fresh, plug, everyFiveMinutes), true, 'the first poll reads');
-  for (let minute = 1; minute < 5; minute += 1) {
-    t.mock.timers.tick(DEVICE_POLL_FREQUENCIES.EVERY_MINUTES);
-    assert.equal(
-      await pollDevice(fresh, plug, everyFiveMinutes),
-      false,
-      `skipped at ${minute} min`,
-    );
-  }
-  // Gladys' tick may land a little early: the read is still due.
-  t.mock.timers.tick(DEVICE_POLL_FREQUENCIES.EVERY_MINUTES - 50);
-  assert.equal(await pollDevice(fresh, plug, everyFiveMinutes), true, 'read again at 5 min');
+  assert.equal(await pollDevice(fresh, tv, everyFiveMinutes), true, 'the first poll reads');
+  t.mock.timers.tick(DEVICE_POLL_FREQUENCIES.EVERY_MINUTES);
+  assert.equal(await pollDevice(fresh, tv, everyFiveMinutes), false, 'skipped at 1 min');
+  t.mock.timers.tick(DEVICE_POLL_FREQUENCIES.EVERY_MINUTES * 4);
+  assert.equal(await pollDevice(fresh, tv, everyFiveMinutes), true, 'read again at 5 min');
 });
 
 test('the poller retries a failed read at the next poll', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
   const pollDevice = createPoller();
-  const station = {
-    external_id: DEVICE_BLUEPRINTS.find((bp) => bp.key === 'weather-station').deviceExternalId(
-      gladys,
-    ),
-  };
-  t.mock.method(globalThis, 'fetch', async () => {
-    throw new Error('network down');
-  });
-  await assert.rejects(pollDevice(gladys, station, config), /network down/);
-
-  globalThis.fetch.mock.mockImplementation(async () => ({
-    ok: true,
-    json: async () => ({ current: { temperature_2m: 21.4, relative_humidity_2m: 55 } }),
-  }));
-  t.mock.timers.tick(DEVICE_POLL_FREQUENCIES.EVERY_MINUTES);
-  assert.equal(await pollDevice(gladys, station, config), true, 'not delayed by the failure');
-  assert.equal(gladys.fake.lastState(`${station.external_id}:temperature`), 21.4);
-});
-
-test('the poller ignores a device that has nothing to poll', async () => {
-  const pollDevice = createPoller();
-  const switchId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'switch').deviceExternalId(gladys);
-  assert.equal(await pollDevice(gladys, { external_id: switchId }, config), false);
-  assert.equal(await pollDevice(gladys, { external_id: 'does-not-exist' }, config), false);
-});
-
-test('an idle plug publishes its 0 W once, then only as a heartbeat', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
   const fresh = createFakeGladys();
-  const plug = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'plug');
-  await plug.onPoll(fresh, config);
-  await plug.onPoll(fresh, config);
-  assert.equal(fresh.fake.states.length, 1, 'an unchanged value is not sent again');
-  t.mock.timers.tick(30 * 60 * 1000);
-  await plug.onPoll(fresh, config);
-  assert.equal(fresh.fake.states.length, 2, 're-sent after 30 minutes');
+  t.mock.method(fresh, 'publishState', async () => {
+    throw new Error('Gladys down');
+  });
+  fakeTv(t);
+  const tv = { external_id: television.deviceExternalId(fresh) };
+  await assert.rejects(pollDevice(fresh, tv, config), /Gladys down/);
+  fresh.publishState.mock.restore();
+  assert.equal(await pollDevice(fresh, tv, config), true);
 });
 
-test('device external_ids are unique across the catalog', () => {
-  const devices = buildDiscoveredDevices(gladys, config);
-  const ids = devices.map((d) => d.external_id);
-  assert.equal(new Set(ids).size, ids.length, 'no two devices may share an external_id');
+test('the poller ignores an unknown device', async () => {
+  assert.equal(await createPoller()(gladys, { external_id: 'nope' }, config), false);
 });
 
-test('findBlueprintByDevice routes an external_id back to its owner blueprint', () => {
+test('device external_ids are unique and routed back to their blueprint', () => {
+  const ids = buildDiscoveredDevices(gladys, config).map((d) => d.external_id);
+  assert.equal(new Set(ids).size, ids.length);
   for (const bp of DEVICE_BLUEPRINTS) {
-    const external_id = bp.deviceExternalId(gladys);
-    const found = findBlueprintByDevice(gladys, { external_id });
-    assert.equal(found, bp);
+    assert.equal(findBlueprintByDevice(gladys, { external_id: bp.deviceExternalId(gladys) }), bp);
   }
+  assert.equal(findBlueprintByDevice(gladys, { external_id: 'unknown' }), undefined);
 });
 
-test('findBlueprintByDevice returns undefined for an unknown device', () => {
-  const found = findBlueprintByDevice(gladys, { external_id: 'does-not-exist' });
-  assert.equal(found, undefined);
+test('a poll publishes the power state and fires one event per transition', async (t) => {
+  resetState();
+  const answering = { value: true };
+  fakeTv(t, answering);
+  const fresh = createFakeGladys();
+
+  await television.onPoll(fresh, config);
+  assert.equal(fresh.fake.states.at(-1).state, 1);
+  assert.equal(fresh.fake.sceneEvents.length, 0, 'the first read is no transition');
+
+  await television.onPoll(fresh, config);
+  assert.equal(fresh.fake.sceneEvents.length, 0, 'an unchanged state fires nothing');
+
+  answering.value = false;
+  await television.onPoll(fresh, config);
+  assert.equal(fresh.fake.states.at(-1).state, 0);
+  assert.equal(fresh.fake.sceneEvents.length, 1);
+  assert.deepEqual(fresh.fake.sceneEvents[0], {
+    key: 'tv_power_changed',
+    data: { device: television.deviceExternalId(fresh), state: 'off' },
+  });
 });
 
-test('manifest action keys are unique across blueprints', () => {
-  const keys = DEVICE_BLUEPRINTS.flatMap((bp) => Object.keys(bp.actions ?? {}));
-  assert.equal(new Set(keys).size, keys.length, 'no two blueprints may register the same action');
+test('a poll without a configured address does nothing', async (t) => {
+  const calls = fakeTv(t);
+  await television.onPoll(gladys, normalizeConfig());
+  assert.equal(calls.length, 0);
 });
 
-test('the camera declares a camera/image feature', () => {
-  const cameraBlueprint = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'camera');
-  const device = cameraBlueprint.buildDevice(gladys, config);
-  const imageFeature = device.features.find((f) => f.category === DEVICE_FEATURE_CATEGORIES.CAMERA);
-  assert.ok(imageFeature, 'the camera must carry a camera feature');
-  assert.equal(imageFeature.type, DEVICE_FEATURE_TYPES.CAMERA.IMAGE);
-  assert.equal(imageFeature.read_only, true);
+test('switching off presses standby only when the TV is on', async (t) => {
+  resetState();
+  const calls = fakeTv(t);
+  const fresh = createFakeGladys();
+  await television.onSetValue(fresh, { feature: powerFeature(fresh), value: 0, config });
+  const key = calls.find((c) => c.action.includes('InjectRCKey'));
+  assert.ok(key.body.includes('<InputEventSequence>12<'), 'standby key');
+  assert.equal(fresh.fake.states.at(-1).state, 0);
 });
 
-test('onGetImage resolves a base64 JPEG under the 150 KB limit', async () => {
-  const cameraBlueprint = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'camera');
-  const image = await cameraBlueprint.onGetImage(gladys, {
-    device: { external_id: cameraBlueprint.deviceExternalId(gladys) },
+test('switching on wakes a TV in standby with Wake-on-LAN', async (t) => {
+  resetState();
+  fakeTv(t, { value: false });
+  const fresh = createFakeGladys();
+  t.mock.method(fresh, 'wakeOnLan', async () => {});
+  await television.onSetValue(fresh, { feature: powerFeature(fresh), value: 1, config });
+  assert.deepEqual(fresh.wakeOnLan.mock.calls[0].arguments, ['AA:BB:CC:DD:EE:FF']);
+});
+
+test('switching on a TV in standby needs the MAC address', async (t) => {
+  fakeTv(t, { value: false });
+  await assert.rejects(
+    television.onSetValue(gladys, {
+      feature: powerFeature(gladys),
+      value: 1,
+      config: normalizeConfig({ host: 'tv.local' }),
+    }),
+    /MAC/,
+  );
+});
+
+test('volume and channel features press their remote key', async (t) => {
+  const calls = fakeTv(t);
+  const ids = gladys.externalIds('television', 'tv-1');
+  await television.onSetValue(gladys, {
+    feature: { external_id: ids.feature('volume-up') },
+    value: 1,
     config,
   });
-  assert.match(image, /^image\/jpg;base64,/);
-  assert.ok(image.length <= 150 * 1024, 'the image must stay under 150 KB');
-});
-
-test('buildTransportEntries reports one valid entry per dual-channel device', () => {
-  const entries = buildTransportEntries(gladys, config);
-  assert.ok(entries.length > 0, 'the demo plug reports its transport');
-  const validValues = Object.values(DEVICE_TRANSPORTS);
-  for (const entry of entries) {
-    assert.ok(entry.external_id, 'each entry targets a device external_id');
-    assert.ok(validValues.includes(entry.transport), `invalid transport: ${entry.transport}`);
-  }
-});
-
-test('the demo plug honors the GLADYS_PREFER_LOCAL preference', () => {
-  const local = buildTransportEntries(gladys, normalizeConfig({ GLADYS_PREFER_LOCAL: true }));
-  const cloud = buildTransportEntries(gladys, normalizeConfig({ GLADYS_PREFER_LOCAL: false }));
-  const plugId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'plug').deviceExternalId(gladys);
-  assert.equal(local.find((e) => e.external_id === plugId).transport, DEVICE_TRANSPORTS.LOCAL);
-  assert.equal(cloud.find((e) => e.external_id === plugId).transport, DEVICE_TRANSPORTS.CLOUD);
-});
-
-test('nominal transport entries never carry a leftover degraded flag', () => {
-  const entries = buildTransportEntries(gladys, config);
-  for (const entry of entries) {
-    assert.equal(entry.degraded, undefined, 'nominal entries must clear the degraded state');
-  }
-});
-
-test('the plug reports a degraded cloud fallback when the LAN session is refused', () => {
-  const plugId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'plug').deviceExternalId(gladys);
-  simulateLanSession(false);
-  try {
-    const entries = buildTransportEntries(gladys, normalizeConfig({ GLADYS_PREFER_LOCAL: true }));
-    const entry = entries.find((e) => e.external_id === plugId);
-    assert.equal(entry.transport, DEVICE_TRANSPORTS.CLOUD, 'falls back to cloud');
-    assert.equal(entry.degraded, true, 'the fallback is flagged degraded');
-    assert.ok(entry.message.en, 'the reason carries at least the mandatory `en` text');
-    assert.ok(entry.message.en.length <= 200, 'tooltip messages are capped at 200 characters');
-  } finally {
-    simulateLanSession(true);
-  }
-});
-
-test('identifyDevice signals a device that implements identify', async () => {
-  const lightId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'light').deviceExternalId(gladys);
-  const message = await identifyDevice(gladys, lightId, config);
-  assert.match(message.en, /signalling/);
-  assert.ok(message.fr, 'the message is multi-language');
-});
-
-test('identifyDevice explains when the device has no way to signal itself', async () => {
-  const weatherId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'weather-station').deviceExternalId(
-    gladys,
+  assert.ok(calls[0].body.includes('<InputEventSequence>16<'));
+  await assert.rejects(
+    television.onSetValue(gladys, { feature: { external_id: 'x' }, value: 1, config }),
+    /Unknown feature/,
   );
-  const message = await identifyDevice(gladys, weatherId, config);
-  assert.match(message.en, /no way to signal/);
 });
 
-test('the test_weather action returns a multi-language message', async () => {
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({
-    ok: true,
-    json: async () => ({ current: { temperature_2m: 21.4, relative_humidity_2m: 55 } }),
-  });
-  try {
-    const weatherStation = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'weather-station');
-    const message = await weatherStation.actions.test_weather(gladys, { fields: {}, config });
-    assert.match(message.en, /21\.4/);
-    assert.match(message.fr, /21\.4/);
-  } finally {
-    globalThis.fetch = realFetch;
+test('a refused key fails the command', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
+  const ids = gladys.externalIds('television', 'tv-1');
+  await assert.rejects(
+    television.onSetValue(gladys, {
+      feature: { external_id: ids.feature('volume-mute') },
+      value: 1,
+      config,
+    }),
+    /refused/,
+  );
+});
+
+test('commands fail clearly when no address is configured', async () => {
+  await assert.rejects(
+    television.onSetValue(gladys, {
+      feature: powerFeature(gladys),
+      value: 1,
+      config: normalizeConfig(),
+    }),
+    /address/,
+  );
+});
+
+test('the test_connection action answers in four languages', async (t) => {
+  const run = (cfg) => television.actions.test_connection(gladys, { config: cfg });
+  fakeTv(t);
+  for (const message of [await run(config), await run(normalizeConfig())]) {
+    for (const lang of ['en', 'fr', 'de', 'es']) {
+      assert.ok(message[lang], `missing ${lang}`);
+    }
   }
+  globalThis.fetch.mock.mockImplementation(async () => {
+    throw new Error('down');
+  });
+  assert.match((await run(config)).en, /does not answer/);
 });
