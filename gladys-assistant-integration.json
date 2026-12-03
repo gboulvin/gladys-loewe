@@ -3,177 +3,356 @@
   "type": "device",
   "name": "Loewe",
   "description": {
-    "en": "Téléviseurs Loewe",
-    "fr": "Intégration Loewe pour Gladys Assistant.",
-    "de": "Loewe-Integration für Gladys Assistant.",
-    "es": "Integración de Loewe para Gladys Assistant."
+    "en": "Control your Loewe TVs from Gladys, on the local network",
+    "fr": "Pilotez vos téléviseurs Loewe depuis Gladys, en réseau local",
+    "de": "Steuern Sie Ihre Loewe-Fernseher aus Gladys im lokalen Netz",
+    "es": "Controle sus televisores Loewe desde Gladys en la red local"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/gboulvin/gladys-loewe:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-loewe/main/cover.png",
   "categories": ["multimedia"],
-  "transports": ["local", "cloud"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
-      "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+      "label": {
+        "en": "Getting started",
+        "fr": "Pour commencer",
+        "de": "Erste Schritte",
+        "es": "Primeros pasos"
       },
-      "links": [
-        {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
-        }
-      ]
+      "description": {
+        "en": "Switch the TV on, give it a fixed address in your router and enter it below. Everything stays on your local network.",
+        "fr": "Allumez le téléviseur, donnez-lui une adresse fixe dans votre box et saisissez-la ci-dessous. Tout reste sur votre réseau local.",
+        "de": "Schalten Sie den Fernseher ein, geben Sie ihm im Router eine feste Adresse und tragen Sie sie unten ein. Alles bleibt im lokalen Netz.",
+        "es": "Encienda el televisor, asígnele una dirección fija en el router e introdúzcala abajo. Todo queda en su red local."
+      }
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "host",
+      "type": "string",
+      "label": {
+        "en": "TV address",
+        "fr": "Adresse du téléviseur",
+        "de": "Adresse des Fernsehers",
+        "es": "Dirección del televisor"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "IP address or host name of the Loewe TV.",
+        "fr": "Adresse IP ou nom d'hôte du téléviseur Loewe.",
+        "de": "IP-Adresse oder Hostname des Loewe-Fernsehers.",
+        "es": "Dirección IP o nombre de host del televisor Loewe."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.50",
+        "fr": "ex. 192.168.1.50",
+        "de": "z. B. 192.168.1.50",
+        "es": "p. ej. 192.168.1.50"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "mac",
+      "type": "string",
+      "label": {
+        "en": "TV MAC address",
+        "fr": "Adresse MAC du téléviseur",
+        "de": "MAC-Adresse des Fernsehers",
+        "es": "Dirección MAC del televisor"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "description": {
+        "en": "Optional. Needed to switch the TV on from standby (Wake-on-LAN).",
+        "fr": "Facultative. Nécessaire pour allumer le téléviseur depuis la veille (Wake-on-LAN).",
+        "de": "Optional. Nötig, um den Fernseher aus dem Standby einzuschalten (Wake-on-LAN).",
+        "es": "Opcional. Necesaria para encender el televisor desde espera (Wake-on-LAN)."
+      },
+      "placeholder": {
+        "en": "e.g. AA:BB:CC:DD:EE:FF",
+        "fr": "ex. AA:BB:CC:DD:EE:FF",
+        "de": "z. B. AA:BB:CC:DD:EE:FF",
+        "es": "p. ej. AA:BB:CC:DD:EE:FF"
+      },
+      "required": false
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the TV state is read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture de l'état du téléviseur, en secondes (une minute minimum).",
+        "de": "Wie oft der Zustand des Fernsehers gelesen wird, in Sekunden (mindestens eine Minute).",
+        "es": "Frecuencia de lectura del estado del televisor, en segundos (mínimo un minuto)."
       },
       "required": false,
-      "default": 300,
+      "default": 60,
       "min": 60,
       "max": 3600
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
+      "timeout_seconds": 15
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "tv_power_changed",
+      "label": {
+        "en": "TV switched on or off",
+        "fr": "Téléviseur allumé ou éteint",
+        "de": "Fernseher ein- oder ausgeschaltet",
+        "es": "Televisor encendido o apagado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "The Loewe TV changed between on and standby.",
+        "fr": "Le téléviseur Loewe est passé de allumé à veille, ou l'inverse.",
+        "de": "Der Loewe-Fernseher wechselte zwischen Ein und Standby.",
+        "es": "El televisor Loewe cambió entre encendido y espera."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "TV",
+            "fr": "Téléviseur",
+            "de": "Fernseher",
+            "es": "Televisor"
+          }
         },
         {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "key": "state",
+          "type": "select",
+          "label": {
+            "en": "New state",
+            "fr": "Nouvel état",
+            "de": "Neuer Zustand",
+            "es": "Nuevo estado"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "on",
+              "label": {
+                "en": "On",
+                "fr": "Allumé",
+                "de": "Ein",
+                "es": "Encendido"
+              }
+            },
+            {
+              "value": "off",
+              "label": {
+                "en": "Standby",
+                "fr": "En veille",
+                "de": "Standby",
+                "es": "En espera"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "state",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "New state (on or off)",
+            "fr": "Nouvel état (on ou off)",
+            "de": "Neuer Zustand (on oder off)",
+            "es": "Nuevo estado (on u off)"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
+      "key": "tv_power",
+      "label": {
+        "en": "Switch the TV on or off",
+        "fr": "Allumer ou éteindre le téléviseur",
+        "de": "Fernseher ein- oder ausschalten",
+        "es": "Encender o apagar el televisor"
+      },
       "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+        "en": "Switch the Loewe TV on, or put it in standby.",
+        "fr": "Allume le téléviseur Loewe ou le met en veille.",
+        "de": "Schaltet den Loewe-Fernseher ein oder in den Standby.",
+        "es": "Enciende el televisor Loewe o lo pone en espera."
       },
       "timeout_seconds": 15,
       "fields": [
         {
-          "key": "device",
+          "key": "state",
           "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
+          "label": {
+            "en": "State",
+            "fr": "État",
+            "de": "Zustand",
+            "es": "Estado"
+          },
+          "required": true,
+          "default": "on",
+          "options": [
+            {
+              "value": "on",
+              "label": {
+                "en": "On",
+                "fr": "Allumé",
+                "de": "Ein",
+                "es": "Encendido"
+              }
+            },
+            {
+              "value": "off",
+              "label": {
+                "en": "Standby",
+                "fr": "En veille",
+                "de": "Standby",
+                "es": "En espera"
+              }
+            }
+          ]
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "state",
+          "type": "string",
+          "label": {
+            "en": "Requested state",
+            "fr": "État demandé",
+            "de": "Angeforderter Zustand",
+            "es": "Estado solicitado"
+          }
+        }
+      ]
+    },
+    {
+      "key": "tv_send_key",
+      "label": {
+        "en": "Press a remote key",
+        "fr": "Appuyer sur une touche de la télécommande",
+        "de": "Fernbedienungstaste drücken",
+        "es": "Pulsar una tecla del mando"
+      },
+      "description": {
+        "en": "Press a key of the TV remote: volume, mute or channel.",
+        "fr": "Appuie sur une touche de la télécommande : volume, muet ou chaîne.",
+        "de": "Drückt eine Fernbedienungstaste: Lautstärke, Stumm oder Programm.",
+        "es": "Pulsa una tecla del mando: volumen, silencio o canal."
+      },
+      "timeout_seconds": 15,
+      "fields": [
+        {
+          "key": "key",
+          "type": "select",
+          "label": {
+            "en": "Key",
+            "fr": "Touche",
+            "de": "Taste",
+            "es": "Tecla"
+          },
+          "required": true,
+          "default": "volume_up",
+          "options": [
+            {
+              "value": "volume_up",
+              "label": {
+                "en": "Volume up",
+                "fr": "Volume +",
+                "de": "Lauter",
+                "es": "Volumen +"
+              }
+            },
+            {
+              "value": "volume_down",
+              "label": {
+                "en": "Volume down",
+                "fr": "Volume -",
+                "de": "Leiser",
+                "es": "Volumen -"
+              }
+            },
+            {
+              "value": "mute",
+              "label": {
+                "en": "Mute",
+                "fr": "Muet",
+                "de": "Stumm",
+                "es": "Silencio"
+              }
+            },
+            {
+              "value": "channel_up",
+              "label": {
+                "en": "Channel up",
+                "fr": "Chaîne +",
+                "de": "Programm +",
+                "es": "Canal +"
+              }
+            },
+            {
+              "value": "channel_down",
+              "label": {
+                "en": "Channel down",
+                "fr": "Chaîne -",
+                "de": "Programm -",
+                "es": "Canal -"
+              }
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "key": "sent",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Key sent",
+            "fr": "Touche envoyée",
+            "de": "Taste gesendet",
+            "es": "Tecla enviada"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "tv_status",
+      "label": {
+        "en": "Loewe TV",
+        "fr": "Téléviseur Loewe",
+        "de": "Loewe-Fernseher",
+        "es": "Televisor Loewe"
       },
-      "icon": "activity",
+      "description": {
+        "en": "TV state with power, volume and mute shortcuts.",
+        "fr": "État du téléviseur avec raccourcis marche/veille, volume et muet.",
+        "de": "Zustand des Fernsehers mit Ein/Aus-, Lautstärke- und Stumm-Tasten.",
+        "es": "Estado del televisor con atajos de encendido, volumen y silencio."
+      },
+      "icon": "tv",
       "action_timeout_seconds": 15
     }
-  ]
+  ],
+  "network_wake": true
 }
